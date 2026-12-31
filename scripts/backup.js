@@ -1,28 +1,17 @@
-// Exports Bmail's D1 database to a local file. R2 attachment blobs are
-// NOT included — only the metadata (filename, r2_key, size) is in D1.
-// If you need attachment blobs in your backup strategy, set up a separate
-// R2 sync job or download attachments before deleting emails.
-//
-// Usage:
-//   npm run backup            # backs up remote (production)
-//   npm run backup -- --local # backs up local dev DB instead
+// npm run backup: the whole database, schema and rows, as one .sql file in
+// ~/Downloads, or the folder you name: npm run backup -- ~/Backups
+// restore: wrangler d1 execute <db> --remote --file=<that file>
+import { execFileSync } from 'node:child_process'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 
-import { execSync } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+const DB = 'bmail'
+const folder = process.argv[2] || join(homedir(), 'Downloads')
+const file = join(folder, `${DB}-${new Date().toLocaleDateString('sv-SE')}.sql`)
 
-const isLocal = process.argv.includes('--local')
-const flag = isLocal ? '--local' : '--remote'
+// wrangler's own login, the one that can read d1, not a token from the shell
+const env = { ...process.env }
+delete env.CLOUDFLARE_API_TOKEN
 
-mkdirSync('backups', { recursive: true })
-
-const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
-const outFile = `backups/bmail-${isLocal ? 'local' : 'remote'}-${timestamp}.sql`
-
-console.log(`\nExporting D1 (${isLocal ? 'local' : 'REMOTE'}) to ${outFile}...\n`)
-
-execSync(
-  `npx wrangler d1 export bmail ${flag} --output=${outFile}`,
-  { stdio: 'inherit' }
-)
-
-console.log(`\nDone: ${outFile}`)
+execFileSync('npx', ['wrangler', 'd1', 'export', DB, '--remote', `--output=${file}`], { stdio: 'inherit', env })
+console.log(`\nsaved ${file}`)

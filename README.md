@@ -99,7 +99,7 @@ NOTE: new domains will get spam skepticism from Gmail for a few weeks regardless
 npm run panic   # nukes all active sessions immediately
                 # use when you suspect a session leaked
 
-npm run backup  # SQL dump of D1 to backups/ locally (gitignored)
+npm run backup  # SQL dump of D1 to ~/Downloads (or: npm run backup -- <folder>)
                 # nightly automatic backup: Settings → Export → Back up now
 ```
 
