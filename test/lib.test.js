@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { patternMatches, anyPatternMatches } from '../src/match.js'
+import { patternMatches, anyPatternMatches, fromBareIp } from '../src/match.js'
 import { classifySmsNotification, buildNewMailSmsPayload, buildSmsPauseWarning, SMS_NOTIFICATION_MAX_PER_WINDOW } from '../src/notifications.js'
 import { stripHtml, parseRawEmail, formatSenderDisplay, extractMissingLinks, formatAddressList } from '../src/mime.js'
 
@@ -26,6 +26,16 @@ test('patternMatches: bare domain matches exact domain and subdomains', () => {
   assert.equal(patternMatches('therundown.ai', 'foo@nottherundown.ai'), false)
   assert.equal(patternMatches('mcdlv.net', 'bounce@mail130.suw14.mcdlv.net'), true)
   assert.equal(patternMatches('mcdlv.net', 'foo@notmcdlv.net'), false)
+})
+
+test('fromBareIp: an address at an ip instead of a domain, envelope or header', () => {
+  assert.equal(fromBareIp('postmaster@[10.88.0.3]'), true)
+  assert.equal(fromBareIp('x@ok.com', 'Brine Development Services <postmaster@[10.88.0.3]>'), true)
+  assert.equal(fromBareIp('root@203.0.113.9'), true)
+  assert.equal(fromBareIp('x@[IPv6:2001:db8::1]'), true)
+  assert.equal(fromBareIp('alice@example.com', 'Alice <alice@example.com>'), false)
+  assert.equal(fromBareIp('a@mail10.88.example.com'), false)
+  assert.equal(fromBareIp('', undefined), false)
 })
 
 test('anyPatternMatches: matches if any pattern hits', () => {

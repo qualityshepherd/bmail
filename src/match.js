@@ -38,6 +38,14 @@ export function patternMatches (pattern, address, fullFrom) {
   return normalizedPattern === normalizedAddress
 }
 
+// an address at an ip, not a domain: postmaster@[10.88.0.3], root@203.0.113.9.
+// real mail comes from a domain; this is phishing kits
+const BARE_IP = /@(\[[^\]]+\]|\d{1,3}(\.\d{1,3}){3})(>|\s|$)/
+
+export function fromBareIp (address, fullFrom) {
+  return [address, fullFrom].some((from) => BARE_IP.test((from || '').trim()))
+}
+
 export function anyPatternMatches (patterns, address, fullFrom) {
   return patterns.some((pattern) => patternMatches(pattern, address, fullFrom))
 }

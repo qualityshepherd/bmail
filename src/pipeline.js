@@ -1,6 +1,6 @@
 import { EmailMessage } from 'cloudflare:email'
 import { parseRawEmail } from './mime.js'
-import { anyPatternMatches } from './match.js'
+import { anyPatternMatches, fromBareIp } from './match.js'
 import {
   getBlocklistPatterns, getSpamPatterns, insertEmail, insertAttachment, getEmailByMessageId,
   deleteEmailsByIds, isDuplicateKeyError, getSetting, isKnownRecipient, recordKnownRecipient,
@@ -11,7 +11,7 @@ import { isOversizedRawMessage, attachmentAllowed } from './inbound-limits.js'
 import { fillContactName } from './db-contacts.js'
 
 // Runs the full inbound pipeline for one message. Returns { dropped: true }
-// if the sender was blocklisted, { duplicate: true } if this message was
+// if the sender was blocklisted or at a bare ip, { duplicate: true } if this message was
 // already processed (Cloudflare can retry delivery on timeout/non-2xx),
 // otherwise { dropped: false, emailId }.
 // Callers (the email() handler) are responsible for the top-level try/catch
@@ -20,7 +20,7 @@ export async function ingestEmail ({ message, env }) {
   const fullFrom = message.headers.get('from') || message.from
 
   const blocklistPatterns = await getBlocklistPatterns(env.DB)
-  if (anyPatternMatches(blocklistPatterns, message.from, fullFrom)) {
+  if (anyPatternMatches(blocklistPatterns, message.from, fullFrom) || fromBareIp(message.from, fullFrom)) {
     return { dropped: true }
   }
 
