@@ -1,3 +1,5 @@
+import { chunksOf } from './chunks.js'
+
 export async function insertAttachment (db, attachment) {
   await db
     .prepare(
@@ -32,19 +34,23 @@ export async function getStaleAttachments (db, cutoffTimestamp) {
 }
 
 export async function deleteAttachmentsByIds (db, ids) {
-  if (ids.length === 0) return
-  const placeholders = ids.map(() => '?').join(',')
-  await db.prepare(`DELETE FROM attachments WHERE id IN (${placeholders})`).bind(...ids).run()
+  for (const chunk of chunksOf(ids)) {
+    const placeholders = chunk.map(() => '?').join(',')
+    await db.prepare(`DELETE FROM attachments WHERE id IN (${placeholders})`).bind(...chunk).run()
+  }
 }
 
 export async function getAttachmentR2Keys (db, emailIds) {
-  if (emailIds.length === 0) return []
-  const placeholders = emailIds.map(() => '?').join(',')
-  const { results } = await db
-    .prepare(`SELECT r2_key FROM attachments WHERE email_id IN (${placeholders})`)
-    .bind(...emailIds)
-    .all()
-  return results.map((row) => row.r2_key)
+  const keys = []
+  for (const chunk of chunksOf(emailIds)) {
+    const placeholders = chunk.map(() => '?').join(',')
+    const { results } = await db
+      .prepare(`SELECT r2_key FROM attachments WHERE email_id IN (${placeholders})`)
+      .bind(...chunk)
+      .all()
+    keys.push(...results.map((row) => row.r2_key))
+  }
+  return keys
 }
 
 export async function getAttachmentsByEmailId (db, emailId) {

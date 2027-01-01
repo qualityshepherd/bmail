@@ -5,6 +5,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
+export const D1_MAX_PARAMS = 100
+
 // creates a node sqlite db in memory for testing.
 export function createTestDb () {
   const sqlite = new DatabaseSync(':memory:')
@@ -17,6 +19,8 @@ export function createTestDb () {
   // Node SQLite and Cloudflare D1 have slightly different interfaces so we
   // wrap it to make Node SQLite behave like D1...
   function wrap (stmt, rawArgs) {
+    // D1's limit, not sqlite's: developers.cloudflare.com/d1/platform/limits
+    if (rawArgs.length > D1_MAX_PARAMS) throw new Error(`too many SQL variables: ${rawArgs.length}, D1 allows ${D1_MAX_PARAMS}`)
     const args = rawArgs.map((a) => (a === undefined ? null : a))
     return {
       all: async () => ({ results: stmt.all(...args) }), // get multiple records

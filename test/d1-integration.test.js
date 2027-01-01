@@ -5,8 +5,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createTestDb } from './helpers/d1-sqlite.js'
-import { insertEmail, setStatus, searchEmails, getStaleTrashSpamIds, isDuplicateKeyError } from '../src/db-email.js'
-import { insertAttachment, getStaleAttachments } from '../src/db-attachments.js'
+import { insertEmail, setStatus, searchEmails, getStaleTrashSpamIds, isDuplicateKeyError, deleteEmailsByIds } from '../src/db-email.js'
+import { insertAttachment, getStaleAttachments, getAttachmentR2Keys, deleteAttachmentsByIds } from '../src/db-attachments.js'
 import { insertNonce, consumeNonce, getSendVolume, incrementSendVolume } from '../src/db-auth.js'
 
 const baseEmail = { sender: 'a@example.com', recipient: 'me@example.com', subject: 'hi', body: 'hello' }
@@ -211,4 +211,33 @@ test('getSendVolume / incrementSendVolume: an id outside {1, 2} is rejected, not
   const db = createTestDb()
   await assert.rejects(() => getSendVolume(db, 3))
   await assert.rejects(() => incrementSendVolume(db, 3, 1000, 10000))
+})
+
+// — bulk deletes: Empty Trash, Empty Spam and the nightly purge hand these
+// every id at once, and D1 takes at most 100 bound params a statement —
+
+test('bulk deletes: more than D1\'s 100 params, all gone, attachments and keys too', async () => {
+  const db = createTestDb()
+  const ids = []
+  for (let i = 0; i < 150; i++) {
+    const id = await insertEmail(db, { ...baseEmail, subject: `junk ${i}`, createdAt: Date.now() })
+    await insertAttachment(db, { emailId: id, filename: 'a.txt', contentType: 'text/plain', r2Key: `key-${i}`, size: 1 })
+    ids.push(id)
+  }
+  const keep = await insertEmail(db, { ...baseEmail, subject: 'keep me', createdAt: Date.now() })
+
+  const keys = await getAttachmentR2Keys(db, ids)
+  assert.equal(keys.length, 150)
+  await deleteEmailsByIds(db, ids)
+  const left = await db.prepare('SELECT id FROM emails').all()
+  assert.deepEqual(left.results.map((row) => row.id), [keep])
+})
+
+test('bulk deletes: attachment rows past 100 at once', async () => {
+  const db = createTestDb()
+  const email = await insertEmail(db, { ...baseEmail, createdAt: Date.now() })
+  for (let i = 0; i < 150; i++) await insertAttachment(db, { emailId: email, filename: 'a.txt', contentType: 'text/plain', r2Key: `key-${i}`, size: 1 })
+  const { results } = await db.prepare('SELECT id FROM attachments').all()
+  await deleteAttachmentsByIds(db, results.map((row) => row.id))
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM attachments').first()).n, 0)
 })

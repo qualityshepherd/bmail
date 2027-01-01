@@ -1,3 +1,4 @@
+import { chunksOf } from './chunks.js'
 import { getSentByMessageId } from './db-sent.js'
 
 export function isDuplicateKeyError (err) {
@@ -151,9 +152,10 @@ export async function getStaleTrashSpamIds (db, cutoffTimestamp) {
 }
 
 export async function deleteEmailsByIds (db, ids) {
-  if (ids.length === 0) return
-  const placeholders = ids.map(() => '?').join(',')
-  await db.prepare(`DELETE FROM emails WHERE id IN (${placeholders})`).bind(...ids).run()
+  for (const chunk of chunksOf(ids)) {
+    const placeholders = chunk.map(() => '?').join(',')
+    await db.prepare(`DELETE FROM emails WHERE id IN (${placeholders})`).bind(...chunk).run()
+  }
 }
 
 // Finds prev/next email id within the same filtered result set as the message
